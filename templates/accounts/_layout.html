@@ -11,6 +11,7 @@
     <main class="flex justify-center px-6 py-10 lg:items-center">
         <div class="w-full max-w-sm">
             <h1 class="mb-6 text-2xl font-bold tracking-tight">{% block heading %}{% endblock %}</h1>
+            {% block form %}
             <form method="post" class="space-y-5">
                 {% csrf_token %}
                 {% for error in form.non_field_errors %}
@@ -30,12 +31,15 @@
                 {% endfor %}
                 <button type="submit" class="button w-full">{% block submit %}{% endblock %}</button>
             </form>
+            {% endblock %}
             {% block alternative %}{% endblock %}
+            {% block request_access %}
             <p class="mt-6 border-t border-line pt-6 text-muted">
                 Want to try the Image Search demo? Email
                 <a class="font-semibold text-accent hover:underline" href="mailto:ai@kalob.io?subject=Image%20Search%20demo%20access">ai@kalob.io</a>
-                to request access.
+                to request access, and we&rsquo;ll reply with a link to create your account.
             </p>
+            {% endblock %}
         </div>
     </main>
 </div>

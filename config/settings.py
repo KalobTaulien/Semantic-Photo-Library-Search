@@ -100,8 +100,8 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "photos:library"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
-# Whether anyone can create their own account. Off in production unless asked
-# for, since every upload costs money; staff add accounts in /admin/ instead.
+# Whether anyone can create an account without an invitation. Off in production
+# unless asked for, since every upload costs money. Invitations always work.
 ALLOW_SIGNUP = env.bool("ALLOW_SIGNUP", default=DEBUG)
 
 # Max size (bytes) accepted for a single uploaded photo.

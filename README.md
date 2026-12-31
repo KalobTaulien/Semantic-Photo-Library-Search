@@ -106,7 +106,9 @@ The first time:
 2. Run `deploy/deploy.sh <ssh-host>`.
 3. Add [`deploy/Caddyfile`](deploy/Caddyfile) to the server's `/etc/caddy/Caddyfile`, check it with `caddy validate`, and `systemctl reload caddy`.
 
-Public sign-up is off in production unless `ALLOW_SIGNUP=True` is set. Create the first account with `docker compose exec web python manage.py createsuperuser` in `/opt/image-search`, then add people under Users in `/admin/`.
+Create the first account with `docker compose exec web python manage.py createsuperuser` in `/opt/image-search`.
+
+Everyone else needs an invitation, because sign-up without one is off in production unless `ALLOW_SIGNUP=True` is set. When someone emails to request access, add an invitation for their address under Invitations in `/admin/` and reply with the link it gives you. Each link creates one account. Deleting an unused invitation cancels its link.
 
 After that, `deploy/deploy.sh` is all it takes. It builds the image on your machine and copies it over SSH, so there's no registry. The version it replaces stays on the server as `image-search:previous`.
 
@@ -114,7 +116,7 @@ Uploaded photos live on the server's own disk, in the `image-search_media` Docke
 
 ## How to use
 
-1. **Sign up / log in** at `/accounts/signup/`.
+1. **Sign up / log in** at `/accounts/signup/`, or through your invitation link in production.
 2. **Upload photos** with the "Add photos" button, or drag and drop them anywhere on the page. Multiple files can be uploaded at once; if one can't be used, the rest still go through.
 3. Each photo appears immediately, blurred and tinted blue, while a Celery task describes it, checks that it's PG-13 friendly, and adds it to the search index. The card updates by itself once that's done.
    - **If the photo isn't appropriate**, its file is deleted and an "Inappropriate images are not allowed" error appears. If you've left the page by then, the error is waiting next time you open your library.

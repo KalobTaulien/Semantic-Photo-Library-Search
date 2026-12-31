@@ -1,0 +1,14 @@
+{% extends "accounts/_layout.html" %}
+
+{% block title %}Invitation not valid - Photo Library{% endblock %}
+{% block heading %}This link doesn&rsquo;t work{% endblock %}
+{% block form %}
+    <p>
+        Each invitation link creates one account. This one has already been used, was cancelled, or wasn&rsquo;t copied in full.
+    </p>
+{% endblock %}
+{% block alternative %}
+    <p class="mt-6 text-muted">
+        Already have an account? <a class="font-semibold text-accent hover:underline" href="{% url 'accounts:login' %}">Log in</a>
+    </p>
+{% endblock %}
