@@ -1,0 +1,14 @@
+.git
+.github
+.claude
+.env
+.env.*
+.ruff_cache
+**/__pycache__
+**/.DS_Store
+docs
+media
+staticfiles
+deploy
+frontend/node_modules
+frontend/dist

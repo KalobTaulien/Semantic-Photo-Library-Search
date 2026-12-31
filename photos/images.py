@@ -1,5 +1,6 @@
 import base64
 import io
+import threading
 
 from PIL import Image, ImageOps
 
@@ -7,6 +8,9 @@ from PIL import Image, ImageOps
 # sending more pixels only makes the upload slower.
 MODEL_MAX_EDGE = 2048
 EXIF_ORIENTATION_TAG = 0x0112
+
+# A decoded photo can take a couple of hundred MB, so worker threads take turns.
+_decode_lock = threading.Lock()
 
 
 def display_size(image: Image.Image) -> tuple[int, int]:
@@ -19,10 +23,11 @@ def display_size(image: Image.Image) -> tuple[int, int]:
 
 def to_model_data_url(image_bytes: bytes) -> str:
     """Upright, downscaled JPEG data URL of a photo, ready to send to the vision model."""
-    with Image.open(io.BytesIO(image_bytes)) as source:
-        image = ImageOps.exif_transpose(source)
-        image.thumbnail((MODEL_MAX_EDGE, MODEL_MAX_EDGE))
-        image = image.convert("RGBA")
+    with _decode_lock, Image.open(io.BytesIO(image_bytes)) as source:
+        # Shrink before anything that copies the image. The low reducing_gap lets
+        # large JPEGs be decoded at a fraction of their size to begin with.
+        source.thumbnail((MODEL_MAX_EDGE, MODEL_MAX_EDGE), reducing_gap=1.0)
+        image = ImageOps.exif_transpose(source).convert("RGBA")
         flattened = Image.new("RGB", image.size, "white")
         flattened.paste(image, mask=image.getchannel("A"))
 

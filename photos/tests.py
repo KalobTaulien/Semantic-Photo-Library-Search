@@ -113,6 +113,16 @@ class ProcessPhotoTests(PhotoTestCase):
         self.assertEqual(photo.status, Photo.Status.FAILED)
         self.assertEqual(photo.description, "")
 
+    def test_photo_that_took_down_a_worker_is_not_tried_again(self):
+        photo = self.create_photo(status=Photo.Status.PROCESSING)
+        process_photo.push_request(delivery_info={"redelivered": True})
+        self.addCleanup(process_photo.pop_request)
+        process_photo.run(photo.pk)
+
+        photo.refresh_from_db()
+        self.assertEqual(photo.status, Photo.Status.FAILED)
+        self.analyze.assert_not_called()
+
     def test_photo_is_marked_failed_once_retries_run_out(self):
         self.analyze.side_effect = APIConnectionError(request=httpx.Request("POST", "https://example.com"))
         photo = self.create_photo()
@@ -170,6 +180,39 @@ class UploadTests(PhotoTestCase):
 
         self.assertContains(response, "Animated images aren&#x27;t supported")
         self.assertFalse(Photo.objects.exists())
+
+    @override_settings(MAX_OTHER_PIXELS=1000)
+    def test_images_with_too_many_pixels_are_not_accepted(self, delay):
+        response = self.upload(image_file("big.png", "PNG"), image_file("fine.jpg"))
+        self.assertContains(response, "megapixels", count=1)
+        self.assertEqual([p.original_filename for p in Photo.objects.all()], ["fine.jpg"])
+
+    @override_settings(MIN_FREE_DISK_BYTES=10**18)
+    def test_uploads_stop_when_the_disk_is_nearly_full(self, delay):
+        self.assertContains(self.upload(image_file()), "no storage space left")
+        self.assertFalse(Photo.objects.exists())
+
+
+class PhotoFileTests(PhotoTestCase):
+    def test_owner_gets_the_file_and_shared_caches_may_not_keep_it(self):
+        photo = self.create_photo()
+        response = self.client.get(photo.image.url)
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertIn("private", response["Cache-Control"])
+        with photo.image.open("rb") as f:
+            self.assertEqual(b"".join(response.streaming_content), f.read())
+
+    def test_nobody_else_can_open_it(self):
+        photo = self.create_photo(user=get_user_model().objects.create_user("alex"))
+        self.assertEqual(self.client.get(photo.image.url).status_code, 404)
+        self.client.logout()
+        self.assertEqual(self.client.get(photo.image.url).status_code, 302)
+
+    def test_file_is_gone_once_rejected(self):
+        photo = self.create_photo()
+        url = photo.image.url
+        photo.reject("Shows graphic gore.")
+        self.assertEqual(self.client.get(url).status_code, 404)
 
 
 class RejectionNoticeTests(PhotoTestCase):

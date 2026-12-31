@@ -1,5 +1,8 @@
+import shutil
+
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse
+from django.http import FileResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
@@ -10,6 +13,10 @@ from .forms import PhotoUploadForm
 from .images import display_size
 from .models import Photo
 from .tasks import process_photo
+
+
+def _disk_is_full():
+    return shutil.disk_usage(settings.MEDIA_ROOT).free < settings.MIN_FREE_DISK_BYTES
 
 
 def _library_photos(user):
@@ -31,6 +38,10 @@ def library(request):
 def upload(request):
     errors = []
     for file in request.FILES.getlist("images"):
+        if _disk_is_full():
+            errors.append({"filename": file.name, "message": "There's no storage space left right now."})
+            continue
+
         form = PhotoUploadForm(files={"image": file})
         if not form.is_valid():
             errors.append({"filename": file.name, "message": " ".join(form.errors["image"])})
@@ -52,6 +63,22 @@ def upload(request):
     response = render(request, "photos/_upload_response.html", context)
     # An upload can start from the search page but always lands on the library.
     return replace_url(response, reverse("photos:library"))
+
+
+@login_required
+def photo_file(request, name):
+    """Serve a photo's image, to its owner only.
+
+    "private" matters here: CDNs cache by file extension, and one holding on to
+    a copy would leak private photos and outlive the deletion of rejected ones.
+    """
+    photo = get_object_or_404(Photo.objects.only("image"), user=request.user, image=name)
+    try:
+        response = FileResponse(photo.image.open("rb"))
+    except FileNotFoundError as exc:
+        raise Http404 from exc
+    response["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 @login_required

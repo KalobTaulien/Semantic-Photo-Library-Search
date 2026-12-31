@@ -24,6 +24,11 @@ class PhotoUploadForm(forms.Form):
 
         # The content check only sees a single frame, so the others would go unchecked.
         image = Image.open(upload)
+        # MPO is what many phones produce under a .jpg name.
+        max_pixels = settings.MAX_JPEG_PIXELS if image.format in {"JPEG", "MPO"} else settings.MAX_OTHER_PIXELS
+        if image.width * image.height > max_pixels:
+            max_megapixels = max_pixels // 1_000_000
+            raise forms.ValidationError(f"This image is larger than {max_megapixels} megapixels.")
         if image.format in ANIMATED_FORMATS and getattr(image, "is_animated", False):
             raise forms.ValidationError("Animated images aren't supported.")
         upload.seek(0)

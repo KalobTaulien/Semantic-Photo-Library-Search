@@ -10,7 +10,9 @@ from .services import ContentRefused, analyze_image, embed_text, evaluate_conten
 TRANSIENT_ERRORS = (RateLimitError, APIConnectionError, InternalServerError)
 
 
-@shared_task(bind=True, max_retries=3)
+# acks_late: if a worker dies, its tasks are handed out again instead of leaving
+# photos stuck in "processing" forever.
+@shared_task(bind=True, max_retries=3, acks_late=True)
 def process_photo(self, photo_id: int) -> None:
     """Describe a photo, check that it's PG-13 friendly, then index it for search.
 
@@ -21,6 +23,12 @@ def process_photo(self, photo_id: int) -> None:
     """
     photo = Photo.objects.filter(pk=photo_id).first()
     if photo is None or not photo.image:
+        return
+
+    if self.request.delivery_info.get("redelivered") and photo.status == Photo.Status.PROCESSING:
+        # A worker died while on this photo, and the photo may well be why. Leave
+        # another attempt up to the user rather than risk crashing in a loop.
+        photo.mark_failed("The worker stopped while processing this photo.")
         return
 
     photo.status = Photo.Status.PROCESSING

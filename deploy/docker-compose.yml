@@ -1,0 +1,94 @@
+# Production. deploy.sh copies this to the server, beside a .env that exists only there.
+#
+# The server is small and runs other apps, so this keeps out of their way: one
+# port, on localhost only; its own network and volumes; a memory cap on every
+# container; a small share of the CPU; and a high oom_score_adj, so that if the
+# machine does run out of memory, these go first.
+
+name: image-search
+
+x-limits: &limits
+  restart: unless-stopped
+  cpu_shares: 128
+  oom_score_adj: 800
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+x-app: &app
+  <<: *limits
+  image: image-search:latest
+  # Built locally and copied up by deploy.sh; it isn't in any registry.
+  pull_policy: never
+  init: true
+  env_file: .env
+  volumes:
+    - media:/app/media
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  db:
+    <<: *limits
+    image: pgvector/pgvector:1.0.0-pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, because the temporary server postgres runs during first-time
+      # setup listens only on the socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 256m
+    memswap_limit: 256m
+
+  redis:
+    <<: *limits
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 32mb --maxmemory-policy noeviction
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 64m
+    memswap_limit: 64m
+
+  web:
+    <<: *app
+    ports:
+      - "127.0.0.1:8091:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/accounts/login/', timeout=4)"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 3s
+      retries: 3
+    mem_limit: 320m
+    memswap_limit: 320m
+
+  worker:
+    <<: *app
+    # Threads, not processes: the work is mostly waiting on OpenAI, and each
+    # extra process would cost another copy of the app in memory.
+    command: celery -A config worker -l info --pool threads --concurrency 4
+    # Time to finish photos already in progress when a deploy replaces this.
+    stop_grace_period: 90s
+    mem_limit: 450m
+    memswap_limit: 450m
+
+volumes:
+  pgdata:
+  redisdata:
+  media:

@@ -9,8 +9,9 @@ env_file = BASE_DIR / ".env"
 if env_file.exists():
     environ.Env.read_env(env_file)
 
-SECRET_KEY = env("DJANGO_SECRET_KEY", default="insecure-local-dev-key")
 DEBUG = env.bool("DJANGO_DEBUG", default=False)
+# Only debug mode gets a fallback key; production refuses to start without its own.
+SECRET_KEY = env("DJANGO_SECRET_KEY", default="insecure-local-dev-key") if DEBUG else env("DJANGO_SECRET_KEY")
 ALLOWED_HOSTS = env.list("DJANGO_ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 
 INSTALLED_APPS = [
@@ -30,6 +31,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -81,6 +83,14 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "frontend" / "dist"]
 
+
+def is_immutable_static_file(path, url):
+    """Vite puts a content hash in every filename under assets/, so those can be cached forever."""
+    return url.startswith("/static/assets/")
+
+
+WHITENOISE_IMMUTABLE_FILE_TEST = is_immutable_static_file
+
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -92,6 +102,27 @@ LOGOUT_REDIRECT_URL = "accounts:login"
 
 # Max size (bytes) accepted for a single uploaded photo.
 MAX_UPLOAD_SIZE = 15 * 1024 * 1024
+# Max width x height. A small file can still decode to an image that fills the worker's memory.
+# JPEGs get a higher limit because they can be decoded at reduced size.
+MAX_JPEG_PIXELS = 50_000_000
+MAX_OTHER_PIXELS = 25_000_000
+# Refuse uploads once the disk has less than this free, for servers shared with other apps.
+MIN_FREE_DISK_BYTES = env.int("MIN_FREE_DISK_GB", default=0) * 1024**3
+
+if not DEBUG:
+    # In production the app is only reachable through a reverse proxy that ends
+    # TLS and sets this header itself (see deploy/).
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+
+# Django only emails errors when DEBUG is off; send them to the container logs instead.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+}
 
 # django-vite: no dev server -- Vite/Tailwind/npm run on the host and build
 # into frontend/dist, which Django serves itself (via STATICFILES_DIRS below)
@@ -111,6 +142,9 @@ CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
 CELERY_TASK_TRACK_STARTED = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# How long until a task whose worker died is handed out again.
+CELERY_BROKER_TRANSPORT_OPTIONS = {"visibility_timeout": 10 * 60}
 
 # OpenAI / LangChain. Model names are plain config on purpose -- check your
 # OpenAI account/docs for the current vision-capable model name rather than

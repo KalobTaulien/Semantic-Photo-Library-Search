@@ -96,6 +96,20 @@ celery -A config worker -l info       # in a second terminal
 
 </details>
 
+## Deploying
+
+`deploy/` holds the production setup: Docker Compose on a server you can reach over SSH, behind a Caddy that's already running there. It's built to share a small server with other apps: it publishes one port (8091, on localhost only), and every container has a memory cap and a low CPU share.
+
+The first time:
+
+1. On the server, create `/opt/image-search/.env` from [`deploy/.env.example`](deploy/.env.example) and `chmod 600` it.
+2. Run `deploy/deploy.sh <ssh-host>`.
+3. Add [`deploy/Caddyfile`](deploy/Caddyfile) to the server's `/etc/caddy/Caddyfile`, check it with `caddy validate`, and `systemctl reload caddy`.
+
+After that, `deploy/deploy.sh` is all it takes. It builds the image on your machine and copies it over SSH, so there's no registry. The version it replaces stays on the server as `image-search:previous`.
+
+Uploaded photos live on the server's own disk, in the `image-search_media` Docker volume. Django serves each one only to the user who uploaded it.
+
 ## How to use
 
 1. **Sign up / log in** at `/accounts/signup/`.

@@ -1,0 +1,11 @@
+# Image Search: a separate app, in Docker at /opt/image-search. Behind Cloudflare's
+# proxy, which ends TLS itself, so only the HTTP challenge can reach us.
+image-search.kalob.io {
+	tls {
+		issuer acme {
+			disable_tlsalpn_challenge
+		}
+	}
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8091
+}
