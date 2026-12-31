@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block body %}
+<div class="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-2 lg:grid-rows-1">
+    <div class="sunprint flex flex-col p-6 text-white lg:p-12">
+        <p class="text-lg font-bold tracking-tight">Photo Library</p>
+        <p class="mt-6 max-w-md text-3xl font-bold leading-tight tracking-tight text-balance lg:mt-8 lg:max-w-xl lg:text-5xl">
+            Find any photo by saying what&rsquo;s in it.
+        </p>
+    </div>
+    <main class="flex justify-center px-6 py-10 lg:items-center">
+        <div class="w-full max-w-sm">
+            <h1 class="mb-6 text-2xl font-bold tracking-tight">{% block heading %}{% endblock %}</h1>
+            <form method="post" class="space-y-5">
+                {% csrf_token %}
+                {% for error in form.non_field_errors %}
+                    <p class="text-sm font-medium text-danger" role="alert">{{ error }}</p>
+                {% endfor %}
+                {% for field in form %}
+                    <div>
+                        <label class="font-semibold" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                        {{ field }}
+                        {% for error in field.errors %}
+                            <p class="mt-1.5 text-sm font-medium text-danger">{{ error }}</p>
+                        {% endfor %}
+                        {% if field.help_text %}
+                            <div class="help-text mt-1.5 text-sm text-muted">{{ field.help_text }}</div>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+                <button type="submit" class="button w-full">{% block submit %}{% endblock %}</button>
+            </form>
+            <p class="mt-6 text-muted">{% block alternative %}{% endblock %}</p>
+        </div>
+    </main>
+</div>
+{% endblock %}

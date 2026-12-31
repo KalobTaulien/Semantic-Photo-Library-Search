@@ -1,0 +1,2 @@
+{% url 'photos:discard' photo.id as discard_url %}
+{% include "photos/_notice.html" with title="Inappropriate images are not allowed" message=photo.original_filename|default:"One of your photos"|add:" isn't PG-13 friendly, so it was deleted." %}

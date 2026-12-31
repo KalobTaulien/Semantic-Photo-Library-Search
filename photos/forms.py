@@ -1,37 +1,30 @@
 from django import forms
 from django.conf import settings
 from django.core.validators import FileExtensionValidator
+from PIL import Image
 
 ALLOWED_EXTENSIONS = ["jpg", "jpeg", "png", "webp", "gif"]
-
-
-class MultipleFileInput(forms.ClearableFileInput):
-    allow_multiple_selected = True
-
-
-class MultipleFileField(forms.FileField):
-    """FileField that accepts and validates a list of files (Django docs' documented pattern)."""
-
-    def __init__(self, *args, **kwargs):
-        kwargs.setdefault("widget", MultipleFileInput())
-        super().__init__(*args, **kwargs)
-
-    def clean(self, data, initial=None):
-        single_file_clean = super().clean
-        if isinstance(data, (list, tuple)):
-            return [single_file_clean(d, initial) for d in data]
-        return single_file_clean(data, initial)
+ANIMATED_FORMATS = {"GIF", "PNG", "WEBP"}
+UNREADABLE_MESSAGE = "This file couldn't be read. Use a JPG, PNG, WebP or GIF image."
 
 
 class PhotoUploadForm(forms.Form):
-    images = MultipleFileField(
-        validators=[FileExtensionValidator(allowed_extensions=ALLOWED_EXTENSIONS)],
+    """Validates one uploaded photo. A batch is validated file by file so one bad file doesn't sink the rest."""
+
+    image = forms.ImageField(
+        error_messages={"invalid_image": UNREADABLE_MESSAGE, "empty": "This file is empty."},
+        validators=[FileExtensionValidator(ALLOWED_EXTENSIONS, message=UNREADABLE_MESSAGE)],
     )
 
-    def clean_images(self):
-        files = self.cleaned_data["images"]
-        for f in files:
-            if f.size > settings.MAX_UPLOAD_SIZE:
-                max_mb = settings.MAX_UPLOAD_SIZE // (1024 * 1024)
-                raise forms.ValidationError(f"{f.name} is larger than {max_mb}MB.")
-        return files
+    def clean_image(self):
+        upload = self.cleaned_data["image"]
+        if upload.size > settings.MAX_UPLOAD_SIZE:
+            max_mb = settings.MAX_UPLOAD_SIZE // (1024 * 1024)
+            raise forms.ValidationError(f"This file is larger than {max_mb}MB.")
+
+        # The content check only sees a single frame, so the others would go unchecked.
+        image = Image.open(upload)
+        if image.format in ANIMATED_FORMATS and getattr(image, "is_animated", False):
+            raise forms.ValidationError("Animated images aren't supported.")
+        upload.seek(0)
+        return upload

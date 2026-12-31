@@ -1,7 +1,20 @@
-{% if error %}
-    <p class="text-sm text-red-600">{{ error }}</p>
+<title>{{ search_query }} - Photo Library</title>
+<div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+    <h1 class="min-w-0 break-words text-xl font-bold tracking-tight">
+        {% if photos %}{{ photos|length }} photo{{ photos|length|pluralize }} for{% else %}Results for{% endif %}
+        &ldquo;{{ search_query }}&rdquo;
+    </h1>
+    <a href="{% url 'photos:library' %}" class="font-semibold text-accent hover:underline">Show all photos</a>
+</div>
+
+{% if search_failed %}
+    <p class="text-danger" role="alert">Search isn&rsquo;t working right now. Try again in a moment.</p>
 {% elif photos %}
-    {% include "photos/_gallery.html" with photos=photos %}
-{% elif searched %}
-    <p class="text-sm text-gray-500">No matching photos found. Try a different search.</p>
+    <div class="photo-grid">
+        {% for photo in photos %}{% include "photos/_photo_card.html" %}{% endfor %}
+    </div>
+{% else %}
+    <p class="max-w-prose text-muted">
+        None of your photos match that. Try describing what you&rsquo;d see in the picture, like &ldquo;red roof by a road&rdquo;, or when you added it, like &ldquo;last month&rdquo;.
+    </p>
 {% endif %}

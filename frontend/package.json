@@ -8,6 +8,7 @@
     "build": "vite build"
   },
   "dependencies": {
+    "@fontsource-variable/schibsted-grotesk": "^6.0.2",
     "alpinejs": "latest",
     "htmx.org": "latest"
   },

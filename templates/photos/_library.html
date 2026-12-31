@@ -1,0 +1,21 @@
+<div class="library">
+    <h1 class="sr-only">Your library</h1>
+    {% regroup photos by created_at|date:"F Y" as months %}
+    {% for month in months %}
+        <section class="month mb-10">
+            <h2 class="mb-3 text-xl font-bold tracking-tight">{{ month.grouper }}</h2>
+            <div class="photo-grid">
+                {% for photo in month.list %}{% include "photos/_photo_card.html" %}{% endfor %}
+            </div>
+        </section>
+    {% endfor %}
+
+    <label for="photo-input"
+           class="library-empty flex min-h-[60dvh] flex-col items-center justify-center rounded-xl border-2 border-dashed border-line p-8 text-center hover:border-accent">
+        <span class="text-2xl font-bold tracking-tight">Add your first photos</span>
+        <span class="mt-2 max-w-md text-muted">
+            Drop them anywhere on this page, or click to choose. Each one gets described for you, so you can find it later by typing what&rsquo;s in it.
+        </span>
+        <span class="mt-4 text-sm text-muted">JPG, PNG, WebP or GIF, up to 15MB each. PG-13 friendly images only.</span>
+    </label>
+</div>

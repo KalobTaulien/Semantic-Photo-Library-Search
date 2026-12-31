@@ -1,0 +1,9 @@
+<title>Your library</title>
+{% include "photos/_library.html" %}
+{% if upload_errors %}
+<div hx-swap-oob="beforeend:#notices">
+    {% for error in upload_errors %}
+        {% include "photos/_notice.html" with title=error.filename|add:" wasn't added" message=error.message %}
+    {% endfor %}
+</div>
+{% endif %}

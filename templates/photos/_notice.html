@@ -1,0 +1,13 @@
+{# An error the user has to dismiss. With discard_url, dismissing it also clears it on the server. #}
+<div data-notice class="notice flex shrink-0 items-start gap-3 rounded-lg border border-line border-l-4 border-l-danger bg-surface py-3 pl-4 pr-2 shadow-lg">
+    <div class="min-w-0 flex-1">
+        <p class="break-words font-semibold text-danger">{{ title }}</p>
+        <p data-notice-message class="mt-0.5 break-words text-sm">{{ message }}</p>
+    </div>
+    <button type="button" class="rounded px-2 py-1 text-sm font-semibold text-muted hover:text-ink"
+            {% if discard_url %}
+            hx-post="{{ discard_url }}" hx-target="closest [data-notice]" hx-swap="outerHTML"
+            {% else %}
+            onclick="this.closest('[data-notice]').remove()"
+            {% endif %}>Dismiss</button>
+</div>

@@ -1,47 +1,63 @@
 from celery import shared_task
-from celery.exceptions import MaxRetriesExceededError
-from openai import APIConnectionError, APITimeoutError, RateLimitError
+from celery.utils.time import get_exponential_backoff_interval
+from openai import APIConnectionError, InternalServerError, RateLimitError
 
+from .images import to_model_data_url
 from .models import Photo
-from .services import analyze_image, embed_text, guess_mime_type
+from .services import ContentRefused, analyze_image, embed_text, evaluate_content
 
-TRANSIENT_ERRORS = (RateLimitError, APITimeoutError, APIConnectionError)
+# APITimeoutError is a subclass of APIConnectionError.
+TRANSIENT_ERRORS = (RateLimitError, APIConnectionError, InternalServerError)
 
 
-@shared_task(bind=True, max_retries=3, retry_backoff=True, retry_jitter=True)
+@shared_task(bind=True, max_retries=3)
 def process_photo(self, photo_id: int) -> None:
-    photo = Photo.objects.get(pk=photo_id)
+    """Describe a photo, check that it's PG-13 friendly, then index it for search.
+
+    A photo only becomes DONE (visible and searchable) after passing the content
+    check. If the check says no, or the model refuses to look at the image at
+    all, the photo is deleted. If the check can't run, the photo is FAILED and
+    stays hidden -- it is never let through unchecked.
+    """
+    photo = Photo.objects.filter(pk=photo_id).first()
+    if photo is None or not photo.image:
+        return
+
     photo.status = Photo.Status.PROCESSING
     photo.error_message = ""
     photo.save(update_fields=["status", "error_message", "updated_at"])
 
     try:
         with photo.image.open("rb") as f:
-            image_bytes = f.read()
-        analysis = analyze_image(image_bytes, guess_mime_type(photo.image.name))
-        description = analysis.description
-        extracted_text = analysis.extracted_text
+            image_url = to_model_data_url(f.read())
 
-        embedding_input = description
-        if extracted_text:
-            embedding_input += f"\n\nText visible in the image: {extracted_text}"
-        embedding = embed_text(embedding_input)
-    except TRANSIENT_ERRORS as exc:
-        try:
-            raise self.retry(exc=exc)
-        except MaxRetriesExceededError:
-            photo.status = Photo.Status.FAILED
-            photo.error_message = f"Gave up after retries: {exc}"[:2000]
-            photo.save(update_fields=["status", "error_message", "updated_at"])
+        analysis = analyze_image(image_url)
+        evaluation = evaluate_content(image_url, analysis)
+        if not evaluation.is_appropriate:
+            photo.reject(evaluation.reason)
             return
+
+        embedding_input = analysis.description
+        if analysis.extracted_text:
+            embedding_input += f"\n\nText visible in the image: {analysis.extracted_text}"
+        embedding = embed_text(embedding_input)
+    except ContentRefused as exc:
+        photo.reject(f"The model refused to process this image: {exc}")
+        return
+    except TRANSIENT_ERRORS as exc:
+        if self.request.retries < self.max_retries:
+            countdown = get_exponential_backoff_interval(
+                factor=5, retries=self.request.retries, maximum=60, full_jitter=True
+            )
+            raise self.retry(exc=exc, countdown=countdown)
+        photo.mark_failed(f"Gave up after retries: {exc}")
+        return
     except Exception as exc:
-        photo.status = Photo.Status.FAILED
-        photo.error_message = str(exc)[:2000]
-        photo.save(update_fields=["status", "error_message", "updated_at"])
+        photo.mark_failed(str(exc))
         return
 
-    photo.description = description
-    photo.extracted_text = extracted_text
+    photo.description = analysis.description
+    photo.extracted_text = analysis.extracted_text
     photo.embedding = embedding
     photo.status = Photo.Status.DONE
     photo.save(update_fields=["description", "extracted_text", "embedding", "status", "updated_at"])

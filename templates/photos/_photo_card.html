@@ -1,20 +1,31 @@
-<div id="photo-{{ photo.id }}" class="mb-4 break-inside-avoid"
-     {% if photo.status == "pending" or photo.status == "processing" %}
-     hx-get="{% url 'photos:photo_status' photo.id %}"
-     hx-trigger="every 3s"
-     hx-swap="outerHTML"
+<div id="photo-{{ photo.id }}" style="--ratio: {{ photo.aspect_ratio }}"
+     class="photo {% if photo.status != 'done' %}photo-undeveloped{% elif just_finished %}photo-developing{% endif %}"
+     {% if photo.is_in_progress %}
+     hx-get="{% url 'photos:photo_status' photo.id %}" hx-trigger="every 2s" hx-swap="outerHTML"
      {% endif %}>
-    <div class="relative overflow-hidden rounded-lg bg-gray-100">
-        <img src="{{ photo.image.url }}" alt="{{ photo.description|default:'Photo' }}"
-             class="w-full cursor-pointer"
-             @click="$dispatch('photo-modal:open', { src: '{{ photo.image.url|escapejs }}', description: '{{ photo.description|escapejs }}', extractedText: '{{ photo.extracted_text|escapejs }}' })">
-        {% if photo.status != "done" %}
-            <div class="absolute inset-0 flex items-center justify-center bg-black/40 text-xs font-medium text-white">
-                {% if photo.status == "failed" %}Failed{% else %}Processing&hellip;{% endif %}
-            </div>
-        {% endif %}
-    </div>
-    {% if photo.description and show_caption %}
-        <p class="mt-1 text-xs text-gray-600">{{ photo.description }}</p>
+    {% if photo.status == "done" %}
+        <button type="button" data-photo
+                data-src="{{ photo.image.url }}"
+                data-description="{{ photo.description }}"
+                data-text="{{ photo.extracted_text }}"
+                data-date="{{ photo.created_at|date:'F j, Y' }}">
+            <img src="{{ photo.image.url }}" alt="{{ photo.description }}" loading="lazy" decoding="async">
+            <span class="photo-caption" aria-hidden="true"><span class="line-clamp-3">{{ photo.description }}</span></span>
+        </button>
+    {% else %}
+        <img src="{{ photo.image.url }}" alt="" decoding="async">
+        <div class="absolute inset-0 z-2 flex flex-col items-center justify-center gap-2 p-2 text-center text-sm font-semibold text-white">
+            {% if photo.is_in_progress %}
+                <p class="whitespace-nowrap rounded-full bg-prussian px-3 py-1" role="status">Checking photo&hellip;</p>
+            {% else %}
+                <p class="rounded-md bg-prussian px-3 py-1.5">This photo couldn&rsquo;t be checked</p>
+                <div class="flex flex-wrap justify-center gap-2" hx-target="closest .photo" hx-swap="outerHTML">
+                    <button type="button" class="rounded-md bg-white px-3 py-1.5 text-prussian"
+                            hx-post="{% url 'photos:retry' photo.id %}">Try again</button>
+                    <button type="button" class="rounded-md bg-prussian px-3 py-1.5"
+                            hx-post="{% url 'photos:discard' photo.id %}">Remove</button>
+                </div>
+            {% endif %}
+        </div>
     {% endif %}
 </div>

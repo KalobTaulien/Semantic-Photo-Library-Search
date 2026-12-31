@@ -2,29 +2,29 @@
 
 [![CI](https://github.com/KalobTaulien/Semantic-Photo-Library-Search/actions/workflows/ci.yml/badge.svg)](https://github.com/KalobTaulien/Semantic-Photo-Library-Search/actions/workflows/ci.yml)
 
-A Django app for searching your own photo library in plain English instead of tags or filenames — "the dog running on the beach", "receipts from last October", "birthday photos from this year". Every uploaded photo is described and transcribed by a vision model, embedded into a vector index, and matched against natural-language queries (with any date phrases parsed out and applied as a separate filter).
+A Django app for searching your own photo library in plain English instead of tags or filenames — "the dog running on the beach", "receipts from last October", "birthday photos from this year". Every uploaded photo is described and transcribed by a vision model, checked to be PG-13 friendly, embedded into a vector index, and matched against natural-language queries (with any date phrases parsed out and applied as a separate filter).
 
 ## Screenshots
 
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/library.png" alt="Library view with uploaded photos and their AI-generated descriptions">
-      <p align="center"><em>The Library — uploaded photos with their AI-generated descriptions</em></p>
+      <img src="docs/screenshots/library.png" alt="Library page with a search bar at the top and photos laid out in even rows, grouped by month">
+      <p align="center"><em>The library, with search always at the top</em></p>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/search-keyword.png" alt="Search results for the query &quot;Inspirational quote&quot;, matching text visible on a mug">
-      <p align="center"><em>Searching <code>Inspirational quote</code> — matched on text printed on the mug</em></p>
+      <img src="docs/screenshots/search.png" alt="Search results for the query &quot;a church at the end of a road&quot;, matching a photo of a church">
+      <p align="center"><em>Searching <code>a church at the end of a road</code>, matched by meaning</em></p>
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/screenshots/search-date.png" alt="Search results for the query &quot;october 2026&quot;, returning every photo from that month">
-      <p align="center"><em>Searching <code>october 2026</code> — a pure date browse, newest first</em></p>
+      <img src="docs/screenshots/checking.png" alt="Newly uploaded photos shown as blurred blue cyanotype prints labelled Checking photo">
+      <p align="center"><em>New uploads stay blurred until they pass the content check</em></p>
     </td>
     <td width="50%">
-      <img src="docs/screenshots/search-natural-language.png" alt="Search results for the query &quot;Find all images that have a nice straight road that looks like a journey&quot;, matching a photo of a church at the end of a road">
-      <p align="center"><em>Searching <code>Find all images that have a nice straight road that looks like a journey</code> — matched by meaning, not keywords</em></p>
+      <img src="docs/screenshots/rejected.png" alt="Error message reading: Inappropriate images are not allowed">
+      <p align="center"><em>An image that isn't PG-13 friendly is deleted, and the uploader is told</em></p>
     </td>
   </tr>
 </table>
@@ -99,15 +99,17 @@ celery -A config worker -l info       # in a second terminal
 ## How to use
 
 1. **Sign up / log in** at `/accounts/signup/`.
-2. **Upload photos** from your Library (the home page) — drag and drop, or browse for files. Multiple files can be uploaded at once.
-3. Each photo appears immediately with a "Processing…" overlay. In the background, a Celery task asks a vision model to describe it and transcribe any visible text, then embeds that into the search index. The card polls its own status every few seconds and updates automatically once it's done (or flags it as failed).
-4. **Search** your library from the Search page using plain language:
+2. **Upload photos** with the "Add photos" button, or drag and drop them anywhere on the page. Multiple files can be uploaded at once; if one can't be used, the rest still go through.
+3. Each photo appears immediately, blurred and tinted blue, while a Celery task describes it, checks that it's PG-13 friendly, and adds it to the search index. The card updates by itself once that's done.
+   - **If the photo isn't appropriate**, its file is deleted and an "Inappropriate images are not allowed" error appears. If you've left the page by then, the error is waiting next time you open your library.
+   - **If the check can't run** (say, OpenAI is down), the photo stays blurred and out of search, with "Try again" and "Remove" buttons.
+4. **Search** from the bar at the top of every page using plain language:
    - By content: `a dog running on the beach`
    - By text visible in the photo: `the parking receipt from the garage`
    - By date: `photos from last month`, `July 2024`, `this week`, `2023`
    - Combined: `birthday cake photos from last year`
-5. Click any result to view the full image alongside its description and any extracted text.
-6. If you change the vision prompt, the vision model, or the embedding model, re-embed your existing library:
+5. Click any photo to view the full image alongside its description and any extracted text. The left and right arrow keys move between photos.
+6. If you change the vision prompt, the vision model, or the embedding model, reprocess your existing library. This re-runs the content check too, so **any existing photo that doesn't pass is deleted**:
 
    ```bash
    python manage.py reprocess_photos                 # every photo
@@ -123,7 +125,9 @@ flowchart TD
         B --> C["Celery task:\nprocess_photo"]
         C --> D["Vision tool\nanalyze_image"]
         D --> E["description +\nextracted_text"]
-        E --> F["Embedding tool\nembed_text"]
+        E --> P{"Content check\nevaluate_content"}
+        P -- not PG-13 friendly --> R["Image deleted\nstatus = rejected\nerror shown to user"]
+        P -- appropriate --> F["Embedding tool\nembed_text"]
         F --> G[("Embedding stored\non Photo (pgvector)")]
         G --> H["status = done"]
     end
@@ -147,15 +151,17 @@ flowchart TD
 These are the building blocks that turn an uploaded photo into something searchable, and a typed query into a ranked result set:
 
 - **Vision analysis tool** — [`photos/services.py::analyze_image`](photos/services.py). Wraps `ChatOpenAI` (LangChain) with structured output against the `ImageAnalysis` schema, pointed at `OPENAI_VISION_MODEL`. From raw image bytes it returns, in one model call, a 2–4 sentence description (subjects, setting, objects, colors, mood) and a verbatim transcription of any visible text — signs, labels, screens, documents, handwriting.
+- **Content evaluation tool** — [`photos/services.py::evaluate_content`](photos/services.py). A second call to the same model that judges the description and transcribed text, alongside the image itself, against a PG-13 standard. It returns a yes/no and a reason, which is visible in `/admin/` until the user dismisses the error. If the model refuses to process an image at all because of its content, that counts as a no.
 - **Text embedding tool** — [`photos/services.py::embed_text`](photos/services.py). Wraps `OpenAIEmbeddings` against `OPENAI_EMBEDDING_MODEL` (default: `text-embedding-3-small`, 1536 dimensions). Used both when indexing a photo's description/extracted text and when embedding the semantic part of a search query, so both land in the same vector space.
 - **Date-range extraction tool** — [`search/dates.py::extract_date_range`](search/dates.py). A regex-based natural-language date parser: relative windows ("last 3 days", "past 2 weeks"), fixed periods ("today", "this month", "last year"), and explicit months/years ("March 2025", "2024"). Strips the matched phrase and filler words (like "photos of") out of the query so whatever's left can be judged on its own.
-- **Async processing task** — [`photos/tasks.py::process_photo`](photos/tasks.py). Runs the vision and embedding tools off the request/response cycle, with automatic retry (3 attempts, exponential backoff with jitter) on transient OpenAI errors, and records a terminal failure on the `Photo` row rather than raising.
+- **Async processing task** — [`photos/tasks.py::process_photo`](photos/tasks.py). Runs the vision, evaluation, and embedding tools off the request/response cycle, with automatic retry (3 attempts, exponential backoff with jitter) on transient OpenAI errors, and records a terminal failure on the `Photo` row rather than raising.
 - **Retrieval tool** — [`search/retrieval.py::retrieve_photos`](search/retrieval.py). Orchestrates the above: pulls a date range out of the query and filters by it, then either returns a plain date-ordered browse (if nothing semantic is left to search for) or ranks the remaining photos by cosine distance against the query embedding, capped at a distance threshold so loosely related photos don't crowd out genuine matches.
 
 ### Developer tooling
 
 - **Makefile** — `make enter` opens a shell in the running `web` container.
-- **`manage.py reprocess_photos`** — re-runs the vision and embedding tools for existing photos (optionally scoped with `--photo-id`); use it after changing the analysis prompt or either model.
+- **`manage.py reprocess_photos`** — re-runs the vision, evaluation, and embedding tools for existing photos (optionally scoped with `--photo-id`); use it after changing the analysis prompt or either model.
+- **Tests** — `python manage.py test` inside the `web` container (`make enter`). OpenAI calls are mocked, so no API key is needed.
 - **Ruff** — formatter and linter for the Python codebase, configured in `pyproject.toml`. A Claude Code `PostToolUse` hook (`.claude/settings.json`) auto-formats any `.py` file on write/edit, and CI (`.github/workflows/ci.yml`) re-checks formatting with `ruff format --check --diff` on every push and pull request to `main`.
 - **Docker Compose** — four services: `db` (Postgres 16 + pgvector), `redis` (Celery broker/result backend), `web` (the Django app), and `celery_worker` (runs `process_photo` tasks).
 - **Vite** (`frontend/`) — bundles Tailwind CSS, htmx, and Alpine.js into `frontend/dist`; Django serves the built assets directly via `django-vite`, so no Node process is needed at runtime.

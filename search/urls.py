@@ -6,5 +6,4 @@ app_name = "search"
 
 urlpatterns = [
     path("", views.index, name="index"),
-    path("query/", views.query, name="query"),
 ]

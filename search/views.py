@@ -1,26 +1,27 @@
+import logging
+
 from django.contrib.auth.decorators import login_required
-from django.shortcuts import render
-from django.views.decorators.http import require_http_methods
+from django.shortcuts import redirect, render
+from django.views.decorators.vary import vary_on_headers
 
 from .retrieval import retrieve_photos
 
+logger = logging.getLogger(__name__)
+
 
 @login_required
+@vary_on_headers("HX-Request")
 def index(request):
-    return render(request, "search/search.html")
-
-
-@login_required
-@require_http_methods(["POST"])
-def query(request):
-    search_query = request.POST.get("query", "").strip()
+    search_query = request.GET.get("q", "").strip()
     if not search_query:
-        return render(request, "search/_results.html", {})
+        return redirect("photos:library")
 
+    context = {"search_query": search_query}
     try:
-        photos = list(retrieve_photos(request.user, search_query))
+        context["photos"] = list(retrieve_photos(request.user, search_query))
     except Exception:
-        error = "Sorry, I couldn't search your photos just now. Check that OPENAI_API_KEY is set and try again."
-        return render(request, "search/_results.html", {"error": error})
+        logger.exception("Photo search failed")
+        context["search_failed"] = True
 
-    return render(request, "search/_results.html", {"photos": photos, "searched": True})
+    is_partial = request.htmx and not request.htmx.history_restore_request
+    return render(request, "search/_results.html" if is_partial else "search/search.html", context)
