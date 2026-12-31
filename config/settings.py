@@ -100,6 +100,10 @@ LOGIN_URL = "accounts:login"
 LOGIN_REDIRECT_URL = "photos:library"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
+# Whether anyone can create their own account. Off in production unless asked
+# for, since every upload costs money; staff add accounts in /admin/ instead.
+ALLOW_SIGNUP = env.bool("ALLOW_SIGNUP", default=DEBUG)
+
 # Max size (bytes) accepted for a single uploaded photo.
 MAX_UPLOAD_SIZE = 15 * 1024 * 1024
 # Max width x height. A small file can still decode to an image that fills the worker's memory.

@@ -4,5 +4,9 @@
 {% block heading %}Log in{% endblock %}
 {% block submit %}Log in{% endblock %}
 {% block alternative %}
-    No account? <a class="font-semibold text-accent hover:underline" href="{% url 'accounts:signup' %}">Sign up</a>
+    {% if allow_signup %}
+        <p class="mt-6 text-muted">
+            No account? <a class="font-semibold text-accent hover:underline" href="{% url 'accounts:signup' %}">Sign up</a>
+        </p>
+    {% endif %}
 {% endblock %}

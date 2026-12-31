@@ -4,5 +4,7 @@
 {% block heading %}Create your account{% endblock %}
 {% block submit %}Create account{% endblock %}
 {% block alternative %}
-    Already have an account? <a class="font-semibold text-accent hover:underline" href="{% url 'accounts:login' %}">Log in</a>
+    <p class="mt-6 text-muted">
+        Already have an account? <a class="font-semibold text-accent hover:underline" href="{% url 'accounts:login' %}">Log in</a>
+    </p>
 {% endblock %}

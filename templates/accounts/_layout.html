@@ -30,7 +30,12 @@
                 {% endfor %}
                 <button type="submit" class="button w-full">{% block submit %}{% endblock %}</button>
             </form>
-            <p class="mt-6 text-muted">{% block alternative %}{% endblock %}</p>
+            {% block alternative %}{% endblock %}
+            <p class="mt-6 border-t border-line pt-6 text-muted">
+                Want to try the Image Search demo? Email
+                <a class="font-semibold text-accent hover:underline" href="mailto:ai@kalob.io?subject=Image%20Search%20demo%20access">ai@kalob.io</a>
+                to request access.
+            </p>
         </div>
     </main>
 </div>
